@@ -83,28 +83,16 @@ fetch("http://127.0.0.1:5000/predict_energy", {
 });
 
 function loadFeatures() {
-
-    Promise.all([
-        fetch("http://127.0.0.1:5000/fault").then(res=>res.json()),
-        fetch("http://127.0.0.1:5000/optimize").then(res=>res.json()),
-        fetch("http://127.0.0.1:5000/behavior").then(res=>res.json()),
-        fetch("http://127.0.0.1:5000/ev").then(res=>res.json()),
-        fetch("http://127.0.0.1:5000/anomaly", {
-            method: "POST",
-            headers: {"Content-Type":"application/json"},
-            body: JSON.stringify({usage: 30})
-        }).then(res=>res.json())
-    ])
-    .then(data => {
-
-        document.getElementById("features").innerHTML = `
-            <h3>🚀 Smart Features</h3>
-            ✔ ${data[0].fault} <br>
-            ✔ ${data[1].tips} <br>
-            ✔ ${data[2].behavior} <br>
-            ✔ ${data[3].ev} <br>
-            ✔ ${data[4].status}
-        `;
+    const res = JSON.parse(localStorage.getItem("energyResult"));
+    fetch("http://127.0.0.1:5000/tips", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({energy: res.prediction, usage_hours: data.usage})
+    })
+    .then(r => r.json())
+    .then(t => {
+        document.getElementById("features").innerHTML =
+            "<h3>🚀 Tips</h3>" + t.tips.map(x => "✔ " + x).join("<br>");
     });
 }
 
