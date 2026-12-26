@@ -1,9 +1,16 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import sqlite3
+from pathlib import Path
+import joblib
+import pandas as pd
 
 app = Flask(__name__)
 CORS(app)
+
+MODELS = Path(__file__).resolve().parent / "models"
+energy_model = joblib.load(MODELS / "energy_model.pkl")
+bill_model = joblib.load(MODELS / "bill_model.pkl")
 
 # DB INIT
 def init_db():
@@ -44,8 +51,10 @@ def predict_energy():
 
     appliances = lights + fans + ac + tv + fridge
 
-    energy = (temp*0.5) + (appliances*2) + (usage*1.5) + occupancy
-    bill = energy * 5
+    X = pd.DataFrame([{"temperature": temp, "num_occupants": occupancy,
+                       "appliance_usage_hours": usage}])
+    energy = float(energy_model.predict(X)[0])
+    bill = float(bill_model.predict(pd.DataFrame([{"energy_consumption": energy}]))[0])
 
     conn = sqlite3.connect("energy.db")
     cursor = conn.cursor()
@@ -73,54 +82,18 @@ def history():
     conn.close()
     return jsonify({"history": rows})
 
-# =========================
-# 🔥 ADD THESE FEATURES APIs
-# =========================
-
-# 🔧 FAULT DETECTION
-@app.route('/fault')
-def fault():
-    return jsonify({
-        "fault": "✅ Appliances working fine"
-    })
-
-# ⚡ OPTIMIZATION
-@app.route('/optimize')
-def optimize():
-    return jsonify({
-        "tips": "💡 Use appliances in off-peak hours"
-    })
-
-# 📊 USER BEHAVIOR
-@app.route('/behavior')
-def behavior():
-    return jsonify({
-        "behavior": "📊 Evening usage is high"
-    })
-
-# 🚗 EV SUGGESTION
-@app.route('/ev')
-def ev():
-    return jsonify({
-        "ev": "🚗 Charge EV at night"
-    })
-
-# 🚨 ANOMALY DETECTION
-@app.route('/anomaly', methods=['POST'])
-def anomaly():
+# Rule-based tips (not ML)
+@app.route('/tips', methods=['POST'])
+def tips():
     data = request.json
-    usage = float(data['usage'])
-
-    if usage > 20:
-        return jsonify({
-            "status": "⚠ High energy usage detected"
-        })
+    result = []
+    if float(data['energy']) > 10.34:  # top 25% of the dataset
+        result.append("High energy usage detected")
     else:
-        return jsonify({
-            "status": "✅ Normal usage"
-        })
-
-# =========================
+        result.append("Energy usage is in the normal range")
+    if float(data['usage_hours']) > 8:
+        result.append("Try reducing appliance usage hours")
+    return jsonify({"tips": result})
 
 # RUN
 if __name__ == '__main__':
